@@ -71,6 +71,7 @@ func realMain(o *obs.Obs) error {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGUSR1, syscall.SIGUSR2)
 	go func() {
+		defer obs.LogPanic(log)
 		for sig := range sigs {
 			if sig == syscall.SIGUSR1 {
 				reloadCatalog.Store(true)
@@ -135,7 +136,10 @@ func run(ctx context.Context, port string, extraLatency time.Duration, reloadFla
 // so the process exits 0.
 func serve(ctx context.Context, srv *grpc.Server, l net.Listener, h *health.Server, drain time.Duration) error {
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(l) }()
+	go func() {
+		defer obs.LogPanic(log)
+		serveErr <- srv.Serve(l)
+	}()
 
 	select {
 	case err := <-serveErr:
@@ -146,7 +150,11 @@ func serve(ctx context.Context, srv *grpc.Server, l net.Listener, h *health.Serv
 	log.Info("shutdown signal received, draining")
 	h.Shutdown() // NOT_SERVING for every service, so probes fail first
 	done := make(chan struct{})
-	go func() { srv.GracefulStop(); close(done) }()
+	go func() {
+		defer obs.LogPanic(log)
+		srv.GracefulStop()
+		close(done)
+	}()
 	select {
 	case <-done:
 	case <-time.After(drain):
