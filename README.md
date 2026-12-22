@@ -330,6 +330,21 @@ Requirements: Go 1.26 (`GOTOOLCHAIN=auto` fetches the `go.mod` version; the host
 | Workflow lint | `actionlint` | run (actionlint 1.7.12), no findings |
 | Docs | `mkdocs build --strict` (mkdocs 1.6.1 + mkdocs-techdocs-core 1.7.1, Python 3.12 venv) and the link check `python3 -I tools/check-md-links.py .` from `platform-demo-workflows` (relative links in `README.md` and `docs/`) | run, both passed |
 
+Re-run on 2026-12-22 (branch `final/product-catalog-service`: log push switch, library logs as JSON, `apk upgrade`; `GOTOOLCHAIN=auto`, Go 1.26.11):
+
+| Command | Result |
+|---|---|
+| `go vet ./...` (also `-tags integration`), `go test -race -count=1 -cover ./...` | passed; coverage cmd/server 35.7%, data 75.0%, internal/catalog 58.6%, internal/healthcheck 87.5%, internal/obs 88.0%; 70 tests and 97 sub-tests, 0 failed; `internal/obs` also run 20 times with `-race`: passed |
+| `golangci-lint run ./...` and `--build-tags integration` (v2.14.0) | 0 issues |
+| `gofmt -l .`, `go mod tidy -diff` | no findings |
+| `gosec -exclude-generated ./...` | 0 issues |
+| `govulncheck ./...` (run with Go 1.26.11) | **5 vulnerabilities in the Go standard library** (`net/http`, `mime/multipart`; fixed in Go 1.26.12) and in `golang.org/x/net` v0.62.0 (fixed in v0.64.0), published after the 2026-11-22 run; the same on `main`, not changed here (no dependency upgrade in this change) |
+| `docker build --platform linux/amd64`, Trivy 0.76.1 (HIGH, CRITICAL, local database, no update) | `main`: 7 HIGH in Alpine packages (busybox, openssl); this branch: 0 findings |
+| `go test -race -count=1 -tags integration ./tests/integration/` (throwaway `postgres:17-alpine`) | `ok`, 23.5 s |
+| `mkdocs build --strict`, the link check `tools/check-md-links.py` | both passed |
+| `gitleaks git --redact` (full history) | no leaks found |
+| Image with a scratch Alloy and Loki (OTLP to Alloy, Alloy to Loki), same image twice, traffic through grpcurl, then a LogQL count of the service's records | `OTEL_LOGS_EXPORTER=none`: 0 records in Loki; unset: 16 records for 17 console lines; traces and metrics of both reached Alloy; with `none` every console line is JSON |
+
 ## Project structure
 
 ```
