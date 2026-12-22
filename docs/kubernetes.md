@@ -57,6 +57,10 @@ resources:
 - Put the **entire `DATABASE_URL`** in a `Secret` and inject with `secretKeyRef` (it embeds the Postgres password). Either template it from the same credentials secret the DB uses (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) or store it directly.
 - Everything else is plain env.
 
+**Logs:** set `OTEL_LOGS_EXPORTER=none` in the cluster. The node collector reads stdout, so the OTLP push would store every line twice; traces, metrics and profiles are still pushed ([ADR 4](adr/0004-logs-from-stdout.md)). Without it (unset or `otlp`) the logs are pushed as before.
+
+**Shutdown and `terminationGracePeriodSeconds`:** after SIGTERM the server drains for at most 5 s (`drainTimeout`) and the telemetry flush is cut off after 4 s, so the process ends within 9 s. Every read RPC works on the in-memory copy, so a request takes microseconds. Only the first request after a reload signal (`SIGUSR1` mode) queries Postgres, on the context of the caller, so it ends at the caller's deadline (3 s from frontend and checkout, 2 s from recommendation); `queryTimeout` (10 s) only binds a caller without a deadline, and the shop has none. `EXTRA_LATENCY` (chaos testing, off in the cluster) adds a sleep that the caller's deadline does not cut. The 5 s drain therefore covers the longest request (checked 2026-12-22 against the handlers and the deadline review P1-10). Grace period = `preStopSleepSeconds` + drain + flush + 2 s margin = 5 + 5 + 4 + 2 = **16 s** with the chart's default preStop; the chart's current 30 s is enough, do not set it below 16 s.
+
 **Telemetry:** pushed, not scraped — OTLP/gRPC to Alloy (`global.monitoring.otlpEndpoint`), profiles to Alloy `:4040`. Metrics carry `job="product-catalog-service"` and `instance=<pod>`; no scrape annotations or `ServiceMonitor` are needed.
 
 **Helm chart:** [`platform-demo-helm/product-catalog-service`](https://github.com/platform-boutique/platform-demo-helm/tree/main/product-catalog-service) (built on the shared `platform-common` library chart). It ships with HA defaults — 2 replicas,

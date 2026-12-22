@@ -40,7 +40,7 @@ Each replica holds its own copy, so replicas can differ until each has been relo
 | Seed or migration error | process exits non-zero |
 | Unknown product id | `NOT_FOUND` |
 | Handler panic | turned into `INTERNAL` by a recovery interceptor |
-| Collector unreachable | telemetry export fails in the background; start-up does not wait for it |
+| Collector unreachable | telemetry export fails in the background, `opentelemetry error` warnings (one per kind and minute); start-up does not wait for it |
 
 ## Runbook
 
